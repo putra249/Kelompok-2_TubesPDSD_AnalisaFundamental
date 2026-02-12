@@ -2,6 +2,7 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import folium
+import time
 import streamlit.components.v1 as components
 import plotly.express as px
 import random
@@ -48,8 +49,8 @@ CITY_COORDS = {
     "Jurong": [1.3329, 103.7436],
 }
 
-DEFAULT_COORD = [-6.1751, 106.8650] # Monas Default
-DEFAULT_COORD_SG = [1.3521, 103.8198] # Singapore Default
+DEFAULT_COORD = [-6.1751, 106.8650] 
+DEFAULT_COORD_SG = [1.3521, 103.8198] 
 
 # 4. LOAD TICKER
 def load_tickers(file_path):
@@ -68,21 +69,28 @@ def fetch_data(ticker_list, market_type):
     progress = st.progress(0)
     status = st.empty()
     total = len(ticker_list)
+    error_log = [] 
 
     for i, ticker in enumerate(ticker_list):
         try:
-            # Logic Pembeda Market
             if market_type == "IDX":
                 symbol = f"{ticker}.JK" if not ticker.endswith(".JK") else ticker
                 default_geo = DEFAULT_COORD
-            else: # SGX
+            else:
                 symbol = ticker 
                 default_geo = DEFAULT_COORD_SG
 
             stock = yf.Ticker(symbol)
-            info = stock.info
+            
 
-            # Cek harga
+            try:
+                info = stock.info
+            except Exception as e:
+
+                print(f"Gagal info {symbol}: {e}") 
+                continue
+
+            #Cek harga
             price = (
                 info.get("currentPrice")
                 or info.get("regularMarketPrice")
@@ -108,7 +116,6 @@ def fetch_data(ticker_list, market_type):
             roe = info.get('returnOnEquity', 0)
             der = info.get('debtToEquity', 0)
             pbv = info.get('priceToBook', 0)
-            per = info.get('trailingPE', 0)
             rev_growth = info.get('revenueGrowth', 0)
             eps = info.get('trailingEps', 0)
             mcap = info.get('marketCap', 0)
@@ -134,18 +141,23 @@ def fetch_data(ticker_list, market_type):
 
             progress.progress((i + 1) / total)
             status.text(f"Fetching {i+1}/{total} : {symbol}")
+            
+            time.sleep(0.5) 
 
         except Exception as e:
+            print(f"Error fetching {ticker}: {str(e)}")
+            error_log.append(f"{ticker}: {str(e)}")
             continue
 
     progress.empty()
     status.empty()
     
     if not data:
+        if error_log:
+            st.error(f"Terjadi error pada {len(error_log)} emiten. Cek logs console.")
         return pd.DataFrame()
         
     return pd.DataFrame(data)
-
 # 6. LOGIKA ANALISIS
 def calculate_analysis(df):
     if df.empty:
